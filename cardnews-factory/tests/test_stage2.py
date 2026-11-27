@@ -131,6 +131,24 @@ class G6Test(Base):
         self.blocked("상한 확인 불가", limits_path=self.limits(program_daily_post_cap="3"))
         self.blocked("상한 확인 불가", limits_path=self.limits(cost_count_from="아무때"))
 
+    def test_non_canonical_dates_fail_closed(self):
+        self.cost(calls=999, credits=999)
+        for bad in ("20261115", "2026-W47-1"):   # date.fromisoformat 은 받지만 문자열 비교에선 비용 줄이 전부 빠지던 값
+            p = self.limits(cost_count_from=bad)
+            self.assertFalse(L.cost_gate(DAY, self.led, p)[0], bad)
+            self.blocked("상한 확인 불가", limits_path=p)
+        self.assertFalse(L.cost_gate("20261127", self.led, self.limits())[0])   # day 인자
+        for name, row in (("cost_ledger", {"anthropic": {"calls": 9}, "higgsfield": {"credits": 0}}),
+                          ("post_ledger", {"account_id": "test", "status": "posted"}),
+                          ("run_ledger", {"account_id": "test", "status": "held"})):   # 원장 줄의 date
+            led = os.path.join(self.t, name, "ledger")
+            ledger.append(name, {"date": "20261127", **row}, led)
+            if name == "run_ledger":
+                self.assertTrue(L.g8("test", DAY, notify=self.notify, ledger_dir=led)["paused"])
+            else:
+                self.assertFalse(L.g6(self.acc, DAY, mode="live", meta_quota=OK_QUOTA, ledger_dir=led,
+                                      stop_file=self.stop)[0], name)
+
     def test_corrupt_ledger_blocks(self):
         os.makedirs(self.led)
         with open(os.path.join(self.led, "post_ledger.jsonl"), "w") as f:

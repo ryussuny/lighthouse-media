@@ -32,6 +32,18 @@ def pause_dir(ledger_dir=None):
     return os.path.join(os.path.dirname(os.path.abspath(ledger_dir or ledger.LEDGER_DIR)), "state", "pause")
 
 
+def _day(v):
+    """날짜는 'YYYY-MM-DD' 만 받는다. 아래 비교가 문자열 비교라 '20261115'·'2026-W47-1' 같은 다른 ISO 표기가
+    섞이면 해당 줄이 조용히 빠져 상한이 꺼진다 → 거부(부르는 쪽은 막음·정지)."""
+    try:
+        ok = dt.date.fromisoformat(v).isoformat() == v
+    except (TypeError, ValueError):
+        ok = False
+    if not ok:
+        raise LimitsError(f"날짜 형식은 YYYY-MM-DD: {v!r}")
+    return v
+
+
 def load_limits(path=None):
     try:
         j = C.load_json(path or LIMITS_FILE)
@@ -39,7 +51,7 @@ def load_limits(path=None):
             v = j[k]
             if not isinstance(v, int) or isinstance(v, bool) or v < 0:
                 raise LimitsError(f"{k} 는 0 이상의 정수여야 함: {v!r}")
-        dt.date.fromisoformat(j["cost_count_from"])
+        _day(j["cost_count_from"])
     except LimitsError:
         raise
     except Exception as e:  # noqa: BLE001
@@ -50,9 +62,10 @@ def load_limits(path=None):
 # ---------- G6 ----------
 def cost_reasons(limits, day, ledger_dir=None):
     """이번 달(cost_count_from 이후) 사용량이 상한에 닿았는지. 상한 0 = 사용이 1이라도 있으면 중단, 상한 N>0 = N 도달 시 중단."""
+    _day(day)
     calls = credits = 0
     for r in ledger.read("cost_ledger", ledger_dir):
-        d = r["date"]
+        d = _day(r["date"])
         if d[:7] != day[:7] or d < limits["cost_count_from"]:
             continue
         calls += r["anthropic"]["calls"]
@@ -95,8 +108,9 @@ def g6(acc, day, mode="dry_run", meta_quota=None, ledger_dir=None, limits_path=N
         return False, why + [f"알 수 없는 mode {mode!r}"]
     try:
         lim = load_limits(limits_path)
+        _day(day)
         posts = [r for r in ledger.read("post_ledger", ledger_dir)
-                 if r.get("date") == day and r.get("status") in COUNTED[mode]]
+                 if r.get("status") in COUNTED[mode] and _day(r.get("date")) == day]
         mine = sum(1 for r in posts if r.get("account_id") == acc["account_id"])
         if mine >= acc["daily_post_cap"]:
             why.append(f"계정 일일 상한 {mine}/{acc['daily_post_cap']}")
@@ -133,10 +147,11 @@ def _since_resume(rows, account_id):
 
 
 def counts(account_id, day, ledger_dir=None):
+    _day(day)
     holds = sum(1 for r in _since_resume(ledger.read("run_ledger", ledger_dir), account_id)
-                if r.get("date") == day and r.get("status") == "held" and not r.get("rehearsal"))
+                if r.get("status") == "held" and not r.get("rehearsal") and _day(r.get("date")) == day)
     fails = sum(1 for r in _since_resume(ledger.read("post_ledger", ledger_dir), account_id)
-                if r.get("date") == day and r.get("status") == "failed")
+                if r.get("status") == "failed" and _day(r.get("date")) == day)
     return holds, fails
 
 
