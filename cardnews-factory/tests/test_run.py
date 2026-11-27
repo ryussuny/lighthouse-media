@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from cardnews import config as C, ledger, report, run as R  # noqa: E402
+from cardnews import config as C, ledger, limits, report, run as R  # noqa: E402
 
 BANNED = C.load_json(os.path.join(C.CONFIG, "common_banned.json"))["categories"]
 TODAY = dt.date(2026, 11, 12)
@@ -517,6 +517,7 @@ class RunTest(unittest.TestCase):
     def test_g3_verdict_category_not_none_or_not_true_holds(self):
         p = self._write("test.json", gen_ok(""))
         for over in ({"category": "adult", "ok": False}, {"ok": "true"}, {"category": "none", "ok": False}, {"reviewer_surface": ""}):
+            limits.resume("test", TODAY.isoformat(), self.d["ledger"])   # 여러 변형을 한 원장에서 돌리므로 G8 자동 정지를 풀고 다음 변형
             self._verdict(p, **over)
             self.assertEqual(self._seat()["status"], "held", over)
 
@@ -701,6 +702,7 @@ class RunTest(unittest.TestCase):
 
     def test_src_used_sources_empty_or_wrong_type_holds(self):
         for bad in ([], "https://www.mohw.go.kr/b", [""], [1]):
+            limits.resume("test", TODAY.isoformat(), self.d["ledger"])   # 여러 변형을 한 원장에서 돌리므로 G8 자동 정지를 풀고 다음 변형
             self._draft_with(used_sources=bad)
             self._held_c(self._seat(), "used_sources")
 

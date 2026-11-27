@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, "config")
 STOP_FILE = os.path.join(ROOT, "STOP")
+PAUSE_DIR = os.path.join(ROOT, "data", "state", "pause")  # G8 자동 정지 표시(<계정>.json). 파일이 있으면 정지
 
 REQUIRED = {
     "account_id": str, "topic": str, "seed_keywords": list, "trend_categories": dict,
@@ -127,12 +128,15 @@ def load_account(account_id):
     return acc
 
 
-def run_gate(acc, stop_file=STOP_FILE):
+def run_gate(acc, stop_file=STOP_FILE, pause_dir=None):
     """AC-9: 실행해도 되는지. (ok, 사유). STOP 파일이 우선."""
     if os.path.exists(stop_file):
         return False, f"STOP 파일 있음: {stop_file}"
     if acc.get("paused"):
         return False, f"계정 일시정지(paused=true): {acc['account_id']}"
+    auto = os.path.join(pause_dir or PAUSE_DIR, f"{acc['account_id']}.json")
+    if os.path.exists(auto):
+        return False, f"계정 자동 일시정지(G8): {auto}"
     return True, "ok"
 
 

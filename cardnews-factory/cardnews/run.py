@@ -18,7 +18,7 @@ import os
 import hashlib
 import shutil
 
-from . import caption as CAP, compose, config as C, design, guard, ledger, report, research, trends, verify
+from . import caption as CAP, compose, config as C, design, guard, ledger, limits, report, research, trends, verify
 
 ROOT = C.ROOT
 OUT_DIR = os.path.join(ROOT, "data", "out")
@@ -113,6 +113,18 @@ def run(acc, banned, today=None, now=None, fetchers=None, generate=None, classif
         ledger.append("run_ledger", {"date": day, "account_id": acc["account_id"], "kw": state["kw"], "status": status,
                                      "stage": stage, "reason": reason, "hold_path": hold_path, "out_dir": out_dir,
                                      "rehearsal": rehearsal}, ledger_dir)
+        if status == "held" and not rehearsal:   # G8: 이번 보류까지 센다
+            try:
+                g8 = limits.g8(acc["account_id"], day, notify=notify, ledger_dir=ledger_dir)
+                if g8["tripped"]:
+                    gates.append({"gate": "G8", "pass": False, "reason": g8["reason"]})
+                    reason += f" / G8 계정 자동 일시정지: {g8['reason']}"
+            except Exception as e:  # noqa: BLE001
+                reason += f" (G8 실행 실패: {e!r})"[:150]
+                try:
+                    notify("error", f"[{acc['account_id']}] G8 실행 실패", repr(e)[:300])
+                except Exception:  # noqa: BLE001
+                    pass
         html_path = None
         try:
             html_path = report.build(day, out_root, hold_root, ledger_dir, rehearsal=rehearsal)
@@ -123,7 +135,7 @@ def run(acc, banned, today=None, now=None, fetchers=None, generate=None, classif
 
     def checkgate(stage):
         state["stage"] = stage
-        ok, why = C.run_gate(acc, **stop_kw)
+        ok, why = C.run_gate(acc, pause_dir=limits.pause_dir(ledger_dir), **stop_kw)
         if not ok:
             raise _Done(finish("stopped", stage, why))
 
@@ -141,6 +153,11 @@ def run(acc, banned, today=None, now=None, fetchers=None, generate=None, classif
     try:
         # 1) trends
         checkgate("trends")
+        cok, cwhy = limits.cost_gate(day, ledger_dir)   # G6 월 비용 상한 — 도달하면 아무것도 만들지 않는다
+        if not cok:
+            limits.alert_once("g6_cost", day, notify, "warn", "[카드뉴스] 월 비용 상한 — 중단", cwhy, ledger_dir,
+                              gate="G6", account_id=acc["account_id"])
+            raise _Done(finish("stopped", "cost", cwhy))
         trec = trends.run(acc, banned, fetchers=fetchers.get("trends"), today=today, ledger_dir=ledger_dir,
                           notify=notify, gate=False)
         if trec.get("status") not in ("ok", "ok_single_indicator"):

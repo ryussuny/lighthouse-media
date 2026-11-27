@@ -1,0 +1,9 @@
+{
+  "_note": "G6 상한·스위치 / G8 이상 연속 값(PRD_v2 §4). 파일이 없거나 형식이 틀리면 G6 은 게시·실행을 막는다. 비용 상한 0 = 신규 사용 0(2026-11-15 오너 '월 상한 최소한'). cost_count_from 이전 사용분(11/12 시험 호출·배경 6크레딧)은 세지 않는다.",
+  "program_daily_post_cap": 3,
+  "cost_count_from": "2026-11-15",
+  "monthly_anthropic_calls_cap": 0,
+  "monthly_higgsfield_credits_cap": 0,
+  "g8_holds_per_day": 3,
+  "g8_publish_fails_per_day": 2
+}
